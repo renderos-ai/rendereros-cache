@@ -43,12 +43,13 @@ Interactive neural world models built on Diffusion Transformers (DiTs) achieve c
 
 ---
 
-## Two Complementary Editions
+## Three Orthogonal Editions
 
-| Edition | Training | Safe 3D Gate | Key Verified Results (Hardware-Normalized + 4-Gate Verifier + 2×-Zoomed Visual QC) |
+| Edition | Training / Scope | Safe 3D Gate | Key Verified Results (Hardware-Normalized + 4-Gate Verifier + 2×-Zoomed Visual QC) |
 | :--- | :---: | :---: | :--- |
-| **`RendererOS-Cache`** (Zero-Training 3-Tier FP8 Runtime) | **0 steps** (Drop-in) | `≤ 3.5 px` | **3.18–3.55× E2E** (`−72%` DiT TFLOPs, `4.7 → 15.1 FPS / 100 BF16 TFLOPS`, `32.06 dB`, `0.965` SSIM) on 4-step 5B AR; **3.28× DiT** (`−70%` DiT TFLOPs, `+0.22–0.26` SSIM over Official TeaCache, `0.0 ms` DMA stall) on 28B MoE; **2.90–3.04× DiT** orthogonal `TeaCache × RendererOS-Cache` stack on 14-step M2R Surface-Memory CWM; **`0.00 dB` cyclic decay** across 1,680 frames; **`O(1)` Dirty-Bit** (`2.35–3.29×` post-destruction speedup, zero ghost walls/pillars) |
-| **`RendererOS-Cache+`** (Single 90.6 MB 8-World Universal Adapter) | 8 diverse 3D worlds (`0%` test worlds) | **`≤ 11.0 px`** (`3.14×` wider) | **Single universal checkpoint** (`0.4%` params, `blocks[0..23]` frozen): cuts unseen `jade-duel` **13 → 7 slots (`−46%`, `~5.4 s` NVMe load)** with `FLK 1.14×`, `DE_CH99 20.0`; unlocks pure 4-step **1.67× DiT (`FLK 1.01×`)** on unseen 6-DoF `iron-colossus` & **1.39× DiT (`FLK 1.00×`)** on unseen dark FPS `ember-den` |
+| **`RendererOS-Cache`** (Edition 1 · Zero-Training 3-Tier FP8 Runtime) | **0 steps** (Drop-in) | `≤ 3.5 px` | **3.18–3.55× E2E** (`−72%` DiT TFLOPs, `4.7 → 15.1 FPS / 100 BF16 TFLOPS`, `32.06 dB`, `0.965` SSIM) on 4-step 5B AR; **3.28× DiT** (`−70%` DiT TFLOPs, `+0.22–0.26` SSIM over Official TeaCache, `0.0 ms` DMA stall) on 28B MoE; **2.90–3.04× DiT** orthogonal `TeaCache × RendererOS-Cache` stack on 14-step M2R Surface-Memory CWM; **`0.00 dB` cyclic decay** across 1,680 frames; **`O(1)` Dirty-Bit** (`2.35–3.29×` post-destruction speedup, zero ghost walls/pillars) |
+| **`RendererOS-Cache+`** (Edition 2 · Single 90.6 MB 8-World Universal Adapter) | 8 diverse 3D worlds (`0%` test worlds) | **`≤ 11.0 px`** (`3.14×` wider) | **Single universal checkpoint** (`0.4%` params, `blocks[0..23]` frozen): cuts unseen `jade-duel` **13 → 7 slots (`−46%`, `~5.4 s` NVMe load)** with `FLK 1.14×`, `DE_CH99 20.0`; unlocks pure 4-step **1.67× DiT (`FLK 1.01×`)** on unseen 6-DoF `iron-colossus` & **1.39× DiT (`FLK 1.00×`)** on unseen dark FPS `ember-den` |
+| **`RendererOS-Cache × engine_v2`** (Edition 3 · Orthogonal Kernel Stacking) | Drop-in atop compiled Dynamic-FP8 Whole-Graph CUDA Graph | `≤ 3.5 px` / `≤ 11.0 px` | **93–97% multiplicative orthogonality** (`0.00e+00` graph-vs-eager parity, `0.0 ms` exposed async LightTAE decode, `0.0 ms` pre-merged Dual-FP8 LoRA tail): **2.69× DiT / 2.22× E2E** (4S) & **4.57× DiT / 3.02× E2E** (2S Calm, `9.92 FPS/100 TF`) on `sokoban`; **2.24× DiT / 1.95× E2E** on unseen `jade-duel`; **2.46× DiT / 2.10× E2E** on unseen 6-DoF `iron-colossus` |
 
 ---
 
@@ -128,11 +129,31 @@ Players can either enter a fresh world with **0 seconds of loading screen** (uns
 
 ---
 
+### 5. Edition 3: Orthogonal Kernel Stacking (`RendererOS-Cache × engine_v2`)
+
+To prove that spatial viewpoint caching stacks multiplicatively with low-level inference kernels rather than competing for the same compute headroom, we run a strict **4-Arm Orthogonal Ablation** on 241-frame closed-loop 5B causal AR rollouts (`chunk=3`, `2,640` tokens/chunk, exact dense `t=0` commit, full streaming LightTAE decode) pairing `RendererOS-Cache`/`Cache+` with an independently frozen **`engine_v2`** kernel (Inductor-compiled Dynamic per-tensor FP8 `QLinear` + 30-layer Whole-Graph CUDA Graph + asynchronous LightTAE decode overlapped with `t=0` commit → **`0.0 ms` exposed decode**, **`0.00e+00` graph-vs-eager parity** via Dual-FP8 Tail Isolation & Race-Free Distinct-Index Sparse Bucketing):
+
+| World (Camera Regime) | Arm | DiT Speedup | E2E Speedup | Norm. E2E (`FPS/100 TF`) | Ortho. Eff. (`DiT / E2E`) | `WORST_FLK` | Visual QC (`2× Zoom`) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`warehouse-sokoban`** (Fixed, 1-Slot) | Arm 1: Official BF16 4S | 1.00× | 1.00× | 3.28 | — | 1.00× | REF |
+| **`warehouse-sokoban`** (Fixed, 1-Slot) | Arm 2: `engine_v2` Infra Only | 1.56× | 1.53× | 5.02 | — | 1.04× | **PASS** |
+| **`warehouse-sokoban`** (Fixed, 1-Slot) | Arm 3: `RendererOS-Cache` Only | 1.77× | 1.50× | 4.93 | — | 1.11× | **PASS** |
+| **`warehouse-sokoban`** (Fixed, 1-Slot) | **Arm 4: Edition 3 Fusion (4S)** | **2.69×** | **2.22×** | **7.28** | **97% / 97%** | **1.14×** | **PASS (4-Gate + 2×)** |
+| **`warehouse-sokoban`** (Fixed, 1-Slot) | **Arm 4b: Edition 3 + 2S Calm** | **4.57×** | **3.02×** | **9.92** | — | **1.15×** | **PASS (4-Gate + 2×)** |
+| **`jade-duel`** (Unseen Arena, 7-Slot) | Arm 2: `engine_v2` Infra Only | 1.57× | 1.53× | 5.01 | — | 1.25× | **PASS** |
+| **`jade-duel`** (Unseen Arena, 7-Slot) | Arm 3: `RendererOS-Cache+` Only | 1.49× | 1.33× | 4.34 | — | 1.22× | **PASS** |
+| **`jade-duel`** (Unseen Arena, 7-Slot) | **Arm 4: Edition 3 Fusion (4S)** | **2.24×** | **1.95×** | **6.37** | **96% / 96%** | **1.23×** | **VISUAL PASS (0 Halo)** |
+| **`iron-colossus`** (Unseen 6-DoF, 14-Slot) | Arm 2: `engine_v2` Infra Only | 1.57× | 1.53× | 5.02 | — | 1.15× | **VISUAL PASS** |
+| **`iron-colossus`** (Unseen 6-DoF, 14-Slot) | Arm 3: `RendererOS-Cache+` Only | 1.68× | 1.45× | 4.73 | — | 1.01× | **PASS** |
+| **`iron-colossus`** (Unseen 6-DoF, 14-Slot) | **Arm 4: Edition 3 Fusion (4S)** | **2.46×** | **2.10×** | **6.86** | **93% / 95%** | **1.09×** | **VISUAL PASS (0 Artifact)** |
+
+---
+
 ## Engineering Boundaries & FAQ
 
 - **What about straight-line open-world traversal with zero viewpoint revisiting?** Spatial caching exploits spatiotemporal locality (arenas, hubs, corridors, dungeons, RTS/isometric maps). Even on strictly novel 6-DoF paths (`iron-colossus`, `ember-den`), universal `RendererOS-Cache+` sustains **`1.39–1.67×` pure 4-step DiT speedup** with `1.00–1.01×` stability, rising automatically to `2.31–3.55×` whenever sectors are revisited.
 - **Do dynamic combat VFX or destructible buildings break the cache?** Fast actors and particle/sprite VFX run all denoising steps densely across all layers plus the final 20% full-frame refinement blocks, preserving crisp shadows and lighting. When permanent architecture is demolished, checking the 3D engine's `geo_ver` counter in `0.0015 ms` (`O(1)`) triggers a single clean re-bake (+ a 3-chunk causal-KV window flush on sliding-window AR backbones) and immediately restores full cached speedup with zero phantom ghosts.
-- **How does `RendererOS-Cache` relate to step distillation, TeaCache, or Flash/SageAttention?** They are orthogonal: our 5B AR renderer is *already* 4-step distilled (where step-skipping fails), and on multi-step renderers (14-step M2R) `RendererOS-Cache` stacks multiplicatively with TeaCache (`2.90–3.04×`) as well as low-bit attention kernels.
+- **How does `RendererOS-Cache` relate to step distillation, TeaCache, FP8 quantization, or CUDA Graphs?** They are strictly orthogonal: our 5B AR renderer is *already* 4-step distilled (where step-skipping fails), on multi-step renderers (14-step M2R) `RendererOS-Cache` stacks multiplicatively with TeaCache (`2.90–3.04×`), and in **Edition 3** it stacks atop Inductor-compiled Dynamic-FP8 Whole-Graph CUDA Graphs + Async LightTAE (`engine_v2`) at **93–97% multiplicative efficiency** (`2.24–2.69×` pure 4S DiT, up to **`4.57×` DiT / `3.02×` E2E** under 2S Calm gating).
 
 ---
 
